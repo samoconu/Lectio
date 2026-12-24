@@ -1,0 +1,9 @@
+{
+  "name": "Lectio — Academic Assistant",
+  "short_name": "Lectio",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F6F3",
+  "theme_color": "#F6F6F3",
+  "description": "Personal AI academic assistant for Concordia University."
+}

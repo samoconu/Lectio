@@ -1,0 +1,35 @@
+name: Lectio CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -e "./apps/api[dev]"
+      - name: Run pytest
+        working-directory: apps/api
+        run: pytest -v
+
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: npm ci
+      - name: Typecheck and build PWA
+        working-directory: apps/web
+        run: npm run build

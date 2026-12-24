@@ -1,0 +1,228 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class CourseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    moodle_id: int | None
+    shortname: str
+    fullname: str
+    term: str | None
+    study_mode: str = "balanced"
+    is_active: bool
+    muted_patterns: str | None
+    material_count: int = 0
+    announcement_count: int = 0
+    deadline_count: int = 0
+
+
+class CoursePatch(BaseModel):
+    is_active: bool | None = None
+    muted_patterns: str | None = None
+    study_mode: str | None = None
+
+
+class MaterialOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    course_id: int
+    course_shortname: str | None = None
+    moodle_module_id: int | None
+    section_name: str | None
+    title: str
+    filename: str
+    mime_type: str | None
+    file_size: int | None
+    source_url: str | None
+    storage_key: str | None
+    content_sha256: str | None
+    doc_type: str
+    has_insight: bool = False
+    is_stale: bool = False
+    remote_modified_at: datetime | None
+    updated_at: datetime
+
+
+class AnnouncementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    course_id: int
+    course_shortname: str | None = None
+    title: str
+    body_text: str
+    author: str | None
+    source_url: str | None
+    posted_at: datetime
+
+
+class DeadlineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    course_id: int | None
+    course_shortname: str | None = None
+    title: str
+    description: str | None
+    due_at: datetime
+    source_type: str
+    source_url: str | None
+    source_citation: str | None = None
+    confidence: float | None = None
+    status: str
+    is_muted: bool
+
+
+class DeadlineCreate(BaseModel):
+    course_id: int | None = None
+    title: str
+    description: str | None = None
+    due_at: datetime
+    status: str = "confirmed"
+
+
+class DeadlinePatch(BaseModel):
+    title: str | None = None
+    due_at: datetime | None = None
+    status: str | None = None
+    is_muted: bool | None = None
+
+
+class SyncRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    connector: str
+    status: str
+    courses_synced: int
+    materials_synced: int
+    announcements_synced: int
+    deadlines_synced: int
+    error_message: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class MaterialInsightOut(BaseModel):
+    id: int
+    material_id: int
+    doc_type_classified: str
+    summary_markdown: str
+    key_topics: list[str]
+    extracted_deadlines_count: int
+    model_name: str
+    was_cached: bool = False
+    updated_at: datetime
+
+
+class CourseDetailOut(BaseModel):
+    course: CourseOut
+    materials: list[MaterialOut]
+    announcements: list[AnnouncementOut]
+    deadlines: list[DeadlineOut]
+
+
+class DashboardOut(BaseModel):
+    courses: list[CourseOut]
+    upcoming_deadlines: list[DeadlineOut]
+    pending_deadlines: list[DeadlineOut]
+    recent_announcements: list[AnnouncementOut]
+    recent_materials: list[MaterialOut] = []
+    flashcards_due_count: int = 0
+    latest_sync: SyncRunOut | None
+
+
+class FlashcardOut(BaseModel):
+    id: int
+    course_id: int
+    course_shortname: str | None = None
+    material_id: int | None
+    front_markdown: str
+    back_markdown: str
+    source_citation: str | None
+    due_at: datetime
+    reps: int
+    lapses: int
+    last_reviewed_at: datetime | None
+
+
+class FlashcardReviewIn(BaseModel):
+    rating: str
+
+
+class PracticeProblemOut(BaseModel):
+    prompt_markdown: str
+    difficulty: str
+    hint_1: str
+    hint_2: str
+    solution_markdown: str
+    source_citation: str
+
+
+class PracticeSheetOut(BaseModel):
+    id: int
+    course_id: int
+    course_shortname: str | None = None
+    material_id: int | None
+    title: str
+    problems: list[PracticeProblemOut]
+    model_name: str
+    created_at: datetime
+
+
+class CourseFormulaSheetOut(BaseModel):
+    id: int
+    course_id: int
+    content_markdown: str
+    source_materials_count: int
+    model_name: str
+    updated_at: datetime
+
+
+class EmailDraftOut(BaseModel):
+    to_hint: str
+    subject: str
+    body: str
+
+
+class AssistantMessageOut(BaseModel):
+    id: int
+    course_id: int | None
+    role: str
+    mode: str
+    content_markdown: str
+    email_draft: EmailDraftOut | None = None
+    citations: list[str] = []
+    model_name: str | None = None
+    created_at: datetime
+
+
+class AssistantAskIn(BaseModel):
+    message: str
+    course_id: int | None = None
+    mode: str = "qa"
+
+
+class StudentProfileOut(BaseModel):
+    full_name: str | None = None
+    student_id: str | None = None
+    concordia_email: str | None = None
+    program: str | None = None
+    advisor_name: str | None = None
+    advisor_email: str | None = None
+    updated_at: datetime | None = None
+
+
+class StudentProfileIn(BaseModel):
+    full_name: str | None = None
+    student_id: str | None = None
+    concordia_email: str | None = None
+    program: str | None = None
+    advisor_name: str | None = None
+    advisor_email: str | None = None

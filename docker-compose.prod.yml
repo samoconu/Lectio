@@ -1,0 +1,68 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lectio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lectio_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-lectio}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lectio} -d ${POSTGRES_DB:-lectio}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-lectio}:${POSTGRES_PASSWORD:-lectio_dev_password}@db:5432/${POSTGRES_DB:-lectio}
+      FILE_STORAGE_DIR: /app/data/files
+      COOKIE_SECURE: "true"
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - lectio_files:/app/data/files
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web.prod
+      args:
+        VITE_API_BASE_URL: ""
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["bundled-caddy"]
+    restart: unless-stopped
+    environment:
+      LECTIO_DOMAIN: ${LECTIO_DOMAIN:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+
+volumes:
+  postgres_data:
+  lectio_files:
+  caddy_data:
+  caddy_config:
