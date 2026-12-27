@@ -134,6 +134,7 @@ class MaterialInsight(Base):
     doc_type_classified: Mapped[str] = mapped_column(String(32), nullable=False, default="unclassified")
     summary_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     key_topics_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assignment_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     extracted_deadlines_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     model_name: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

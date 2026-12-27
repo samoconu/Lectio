@@ -283,6 +283,29 @@ def test_study_engine_fsrs_practice_and_formula_sheet(client: TestClient, monkey
     assert fs.status_code == 200
     assert "Probability" in fs.json()["content_markdown"]
 
+    # 4. Build and cache Assignment Reference Prompt
+    monkeypatch.setattr(
+        sg,
+        "_call_gemini_structured",
+        lambda contents, schema, **kwargs: (
+            sg.AssignmentPromptSchema(prompt_text="Solve Bayes assignment step-by-step with test cases."),
+            "gemini-3.5-flash-lite",
+        ),
+    )
+    ap1 = client.post(f"/api/v1/materials/{mat_id}/assignment-prompt")
+    assert ap1.status_code == 200
+    assert ap1.json()["was_cached"] is False
+    assert "step-by-step" in ap1.json()["prompt_text"]
+
+    ap2 = client.post(f"/api/v1/materials/{mat_id}/assignment-prompt")
+    assert ap2.status_code == 200
+    assert ap2.json()["was_cached"] is True
+
+    # 5. Calendar subscription metadata endpoint
+    sub = client.get("/api/v1/calendar/subscription")
+    assert sub.status_code == 200
+    assert sub.json()["feed_path"] == "/api/v1/calendar/feed.ics"
+
 
 def test_assistant_qa_and_email_drafter(client: TestClient, monkeypatch):
     from app.core.config import get_settings

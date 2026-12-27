@@ -188,6 +188,27 @@ export function CourseDetailView({
     }
   }
 
+  async function handleBuildAssignmentPrompt(force = false) {
+    if (!activeMaterial) return;
+    setStudyActionBusy("prompt");
+    setStudyActionNote(null);
+    setInsightError(null);
+    try {
+      const res = await api.buildAssignmentPrompt(activeMaterial.id, force);
+      setActiveInsight((prev) =>
+        prev ? { ...prev, assignment_prompt: res.prompt_text } : prev
+      );
+      setStudyActionNote(
+        res.was_cached ? "Loaded cached study prompt (0 tokens)." : "Study prompt ready to copy."
+      );
+      await onMaterialAnalyzed();
+    } catch (err) {
+      setInsightError(err instanceof Error ? err.message : "Failed to build study prompt");
+    } finally {
+      setStudyActionBusy(null);
+    }
+  }
+
   async function openFormulaSheet(recompile = false) {
     setFormulaOpen(true);
     setFormulaError(null);
@@ -647,6 +668,7 @@ export function CourseDetailView({
           onReanalyze={() => void openMaterialInsight(activeMaterial, true)}
           onGenerateFlashcards={() => void handleGenerateFlashcards()}
           onGeneratePracticeSheet={() => void handleGeneratePracticeSheet()}
+          onBuildAssignmentPrompt={(force) => void handleBuildAssignmentPrompt(force)}
         />
       )}
 

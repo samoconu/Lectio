@@ -115,10 +115,24 @@ class MaterialInsightOut(BaseModel):
     doc_type_classified: str
     summary_markdown: str
     key_topics: list[str]
+    assignment_prompt: str | None = None
     extracted_deadlines_count: int
     model_name: str
     was_cached: bool = False
     updated_at: datetime
+
+
+class AssignmentPromptOut(BaseModel):
+    material_id: int
+    prompt_text: str
+    model_name: str
+    was_cached: bool = False
+
+
+class CalendarSubscriptionOut(BaseModel):
+    feed_path: str
+    token: str | None = None
+    has_token: bool = False
 
 
 class CourseDetailOut(BaseModel):

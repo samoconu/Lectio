@@ -24,6 +24,7 @@ from app.core.storage import LocalFileStorage
 from app.domains.ai.analyzer import analyze_material
 from app.domains.ai.assistant import ask_lectio
 from app.domains.ai.study_generators import (
+    generate_assignment_prompt_for_material,
     generate_course_formula_sheet,
     generate_flashcards_for_material,
     generate_practice_sheet_for_material,
@@ -47,8 +48,10 @@ from app.models import (
 )
 from app.schemas import (
     AnnouncementOut,
+    AssignmentPromptOut,
     AssistantAskIn,
     AssistantMessageOut,
+    CalendarSubscriptionOut,
     CourseDetailOut,
     CourseFormulaSheetOut,
     CourseOut,
@@ -184,6 +187,7 @@ def _insight_to_out(insight: MaterialInsight, was_cached: bool = False) -> Mater
         doc_type_classified=insight.doc_type_classified,
         summary_markdown=insight.summary_markdown,
         key_topics=[str(t) for t in topics],
+        assignment_prompt=insight.assignment_prompt,
         extracted_deadlines_count=insight.extracted_deadlines_count,
         model_name=insight.model_name,
         was_cached=was_cached,
@@ -783,6 +787,37 @@ def generate_material_practice_sheet(
         select(PracticeSheet).options(selectinload(PracticeSheet.course)).where(PracticeSheet.id == sheet.id)
     )
     return _practice_sheet_to_out(loaded or sheet)
+
+
+@router.post("/materials/{material_id}/assignment-prompt", response_model=AssignmentPromptOut)
+def build_assignment_study_prompt(
+    material_id: int,
+    force: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> AssignmentPromptOut:
+    mat = db.scalar(select(Material).options(selectinload(Material.course)).where(Material.id == material_id))
+    if not mat:
+        raise HTTPException(status_code=404, detail="Material not found")
+    try:
+        prompt_text, model_name, was_cached = generate_assignment_prompt_for_material(db, mat, force=force)
+    except Exception as exc:
+        raise _handle_ai_error(exc) from exc
+    return AssignmentPromptOut(
+        material_id=mat.id,
+        prompt_text=prompt_text,
+        model_name=model_name,
+        was_cached=was_cached,
+    )
+
+
+@router.get("/calendar/subscription", response_model=CalendarSubscriptionOut)
+def get_calendar_subscription() -> CalendarSubscriptionOut:
+    tok = get_settings().ical_feed_token.strip() or None
+    return CalendarSubscriptionOut(
+        feed_path="/api/v1/calendar/feed.ics",
+        token=tok,
+        has_token=bool(tok),
+    )
 
 
 @router.delete("/study/practice-sheets/{sheet_id}", status_code=204)

@@ -51,6 +51,13 @@ class FormulaSheetSchema(BaseModel):
     )
 
 
+class AssignmentPromptSchema(BaseModel):
+    prompt_text: str = Field(
+        description="A complete, copy-ready prompt for a frontier reasoning model to produce a step-by-step "
+        "reference solution, explanation, and verification test cases for self-checking."
+    )
+
+
 def _call_gemini_structured(
     contents: list,
     schema: type[T],
@@ -286,3 +293,68 @@ Synthesize all analyzed materials below into one crisp, exam-ready reference she
     db.commit()
     db.refresh(existing)
     return existing
+
+
+def generate_assignment_prompt_for_material(
+    db: Session,
+    material: Material,
+    force: bool = False,
+) -> tuple[str, str, bool]:
+    """Generate (or return cached) copy-ready reference study prompt for an assignment spec."""
+    settings = get_settings()
+    if not settings.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured in .env")
+
+    course = material.course or db.get(Course, material.course_id)
+    if course is None:
+        raise RuntimeError("Associated course not found")
+
+    existing = db.scalar(select(MaterialInsight).where(MaterialInsight.material_id == material.id))
+    if not force and existing is not None and existing.assignment_prompt:
+        return existing.assignment_prompt, existing.model_name, True
+
+    file_path = _ensure_local_material_file(db, material, course)
+    prompt = f"""You are Lectio, helping a Concordia University student prepare a clear, structured prompt to paste into a frontier reasoning model so they can generate a step-by-step reference solution to compare against their own independent attempt.
+
+Course: {course.fullname} ({course.shortname}) | Study Mode: {course.study_mode}
+Assignment File: {material.filename}
+
+Read the assignment specification below and write ONE self-contained, copy-ready prompt (`prompt_text`) that:
+1. States the course context, required programming language/tools/notation, and every deliverable & constraint verbatim from the spec.
+2. Lists all specific questions, parts, edge cases, and grading criteria mentioned in the document.
+3. Instructs the reasoning model to:
+   - Walk through the problem step-by-step using clean, idiomatic undergraduate-level methods appropriate for this course (no unnecessary over-engineering or exotic libraries not allowed by the spec).
+   - Explain the reasoning behind each step and highlight common pitfalls.
+   - Provide concrete verification test cases / sanity checks so the student can check their own solution against it.
+4. Keep the prompt crisp, well-organized, and strictly faithful to the document (never invent requirements)."""
+
+    contents = _build_material_contents(prompt, file_path, material.mime_type)
+    result, used_model = _call_gemini_structured(
+        contents=contents,
+        schema=AssignmentPromptSchema,
+        api_key=settings.gemini_api_key,
+        primary_model=settings.gemini_model,
+        temperature=0.2,
+    )
+
+    clean_prompt = result.prompt_text.strip()
+    if existing is None:
+        existing = MaterialInsight(
+            material_id=material.id,
+            content_sha256=material.content_sha256,
+            doc_type_classified=material.doc_type or "assignment",
+            summary_markdown="Assignment prompt generated. Click **Re-analyze** for a full document summary.",
+            key_topics_json="[]",
+            assignment_prompt=clean_prompt,
+            extracted_deadlines_count=0,
+            model_name=used_model,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        db.add(existing)
+    else:
+        existing.assignment_prompt = clean_prompt
+        existing.updated_at = utcnow()
+
+    db.commit()
+    return clean_prompt, used_model, False

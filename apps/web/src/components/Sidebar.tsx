@@ -34,6 +34,7 @@ interface SidebarProps {
   mobileOpen: boolean;
   onSelectSection: (section: NavSection) => void;
   onSelectCourse: (courseId: number) => void;
+  onOpenCalendarSync: () => void;
   onCloseMobile: () => void;
 }
 
@@ -50,6 +51,7 @@ export function Sidebar({
   mobileOpen,
   onSelectSection,
   onSelectCourse,
+  onOpenCalendarSync,
   onCloseMobile,
 }: SidebarProps) {
   const termCourses =
@@ -192,15 +194,17 @@ export function Sidebar({
             <IconUser size={15} />
             <span className="nav-label">Student Profile</span>
           </button>
-          <a
+          <button
             className="sidebar-footer-link"
-            href={api.calendarFeedUrl()}
-            target="_blank"
-            rel="noreferrer"
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}
+            onClick={() => {
+              onOpenCalendarSync();
+              onCloseMobile();
+            }}
           >
             <IconCalendar size={14} />
-            <span>Subscribe .ics feed</span>
-          </a>
+            <span>Sync Google Calendar</span>
+          </button>
           {latestSync && (
             <div className="sidebar-sync-line tabular">
               <span className={`status-dot ${dotClass}`} />

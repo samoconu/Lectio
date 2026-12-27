@@ -162,10 +162,24 @@ export interface MaterialInsight {
   doc_type_classified: string;
   summary_markdown: string;
   key_topics: string[];
+  assignment_prompt: string | null;
   extracted_deadlines_count: number;
   model_name: string;
   was_cached: boolean;
   updated_at: string;
+}
+
+export interface AssignmentPromptResponse {
+  material_id: number;
+  prompt_text: string;
+  model_name: string;
+  was_cached: boolean;
+}
+
+export interface CalendarSubscription {
+  feed_path: string;
+  token: string | null;
+  has_token: boolean;
 }
 
 export interface CourseDetail {
@@ -241,6 +255,12 @@ export const api = {
     request<PracticeSheet>(`/api/v1/materials/${materialId}/practice-sheet/generate?count=${count}`, {
       method: "POST",
     }),
+  buildAssignmentPrompt: (materialId: number, force = false) =>
+    request<AssignmentPromptResponse>(
+      `/api/v1/materials/${materialId}/assignment-prompt?force=${force}`,
+      { method: "POST" }
+    ),
+  getCalendarSubscription: () => request<CalendarSubscription>("/api/v1/calendar/subscription"),
   deletePracticeSheet: async (sheetId: number) => {
     const res = await fetch(`${API_BASE}/api/v1/study/practice-sheets/${sheetId}`, {
       method: "DELETE",

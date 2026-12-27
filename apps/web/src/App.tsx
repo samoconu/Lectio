@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, CourseDetail, DashboardData } from "./api";
 import { AnnouncementsPanel } from "./components/AnnouncementsPanel";
 import { AssistantView } from "./components/AssistantView";
+import { CalendarSyncModal } from "./components/CalendarSyncModal";
 import { CourseDetailView } from "./components/CourseDetailView";
 import { DeadlinesPanel } from "./components/DeadlinesPanel";
 import { IconBook, IconClock, IconGrid, IconMessage, IconUser } from "./components/Icons";
@@ -50,6 +51,7 @@ export default function App() {
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [courseDetail, setCourseDetail] = useState<CourseDetail | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [calendarModalOpen, setCalendarModalOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -249,6 +251,7 @@ export default function App() {
         mobileOpen={mobileMenuOpen}
         onSelectSection={handleSelectSection}
         onSelectCourse={setSelectedCourseId}
+        onOpenCalendarSync={() => setCalendarModalOpen(true)}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
@@ -478,6 +481,7 @@ export default function App() {
           </button>
         </nav>
       </div>
+      {calendarModalOpen && <CalendarSyncModal onClose={() => setCalendarModalOpen(false)} />}
     </div>
   );
 }
