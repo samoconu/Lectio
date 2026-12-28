@@ -60,6 +60,13 @@ class AnnouncementOut(BaseModel):
     author: str | None
     source_url: str | None
     posted_at: datetime
+    is_scanned: bool = False
+
+
+class AnnouncementScanOut(BaseModel):
+    scanned_count: int
+    deadlines_found: int
+    model_name: str | None = None
 
 
 class DeadlineOut(BaseModel):

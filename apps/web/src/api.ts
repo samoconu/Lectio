@@ -45,6 +45,13 @@ export interface Announcement {
   author: string | null;
   source_url: string | null;
   posted_at: string;
+  is_scanned: boolean;
+}
+
+export interface AnnouncementScanResponse {
+  scanned_count: number;
+  deadlines_found: number;
+  model_name: string | null;
 }
 
 export interface Deadline {
@@ -261,6 +268,15 @@ export const api = {
       { method: "POST" }
     ),
   getCalendarSubscription: () => request<CalendarSubscription>("/api/v1/calendar/subscription"),
+  scanAnnouncements: (courseId?: number, force = false) => {
+    const q = new URLSearchParams();
+    if (courseId) q.set("course_id", String(courseId));
+    if (force) q.set("force", "true");
+    const suffix = q.toString() ? `?${q.toString()}` : "";
+    return request<AnnouncementScanResponse>(`/api/v1/announcements/scan${suffix}`, {
+      method: "POST",
+    });
+  },
   deletePracticeSheet: async (sheetId: number) => {
     const res = await fetch(`${API_BASE}/api/v1/study/practice-sheets/${sheetId}`, {
       method: "DELETE",

@@ -187,6 +187,12 @@ export default function App() {
     }
   }
 
+  async function handleScanAnnouncements() {
+    const res = await api.scanAnnouncements();
+    await loadDashboard();
+    return res;
+  }
+
   const currentTerm = selectedTerm || terms[0] || "All";
   const activeTermLabel = currentTerm !== "All" ? currentTerm : terms[0] || "Current";
 
@@ -393,7 +399,10 @@ export default function App() {
                       </div>
 
                       <div className="workspace-col">
-                        <AnnouncementsPanel announcements={filteredAnnouncements} />
+                        <AnnouncementsPanel
+                          announcements={filteredAnnouncements}
+                          onScanDates={handleScanAnnouncements}
+                        />
                         <StudyStatusPanel
                           flashcardsDueCount={dashboard?.flashcards_due_count ?? 0}
                           pendingDeadlines={dashboard?.pending_deadlines ?? []}
@@ -434,7 +443,11 @@ export default function App() {
                 )}
 
                 {activeSection === "announcements" && (
-                  <AnnouncementsPanel announcements={filteredAnnouncements} limit={50} />
+                  <AnnouncementsPanel
+                    announcements={filteredAnnouncements}
+                    limit={50}
+                    onScanDates={handleScanAnnouncements}
+                  />
                 )}
 
                 {activeSection === "profile" && <ProfileView />}
