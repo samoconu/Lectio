@@ -236,3 +236,37 @@ class StudentProfile(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
+
+
+class NotificationSettings(Base):
+    __tablename__ = "notification_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    discord_webhook_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    app_public_url: Mapped[str] = mapped_column(
+        String(255), nullable=False, default="https://lectio.myjumplog.com"
+    )
+    notify_new_assignments: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_new_announcements: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_deadline_24h: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_morning_brief: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    auto_scan_announcements: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    morning_brief_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
+    quiet_start_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=23)
+    quiet_end_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="America/Toronto")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class NotificationLog(Base):
+    __tablename__ = "notification_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    channel: Mapped[str] = mapped_column(String(32), nullable=False, default="discord")
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="sent")
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

@@ -10,6 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import public_router, router, run_moodle_sync
 from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.domains.notifications.service import (
+    check_and_send_deadline_reminders,
+    check_and_send_morning_brief,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,21 +29,43 @@ def _scheduled_sync_job() -> None:
         db.close()
 
 
+def _notification_tick_job() -> None:
+    db = SessionLocal()
+    try:
+        sent = check_and_send_deadline_reminders(db)
+        brief = check_and_send_morning_brief(db)
+        if sent or brief:
+            logger.info("Notification tick sent reminders=%d morning_brief=%s", sent, brief)
+    except Exception:
+        logger.exception("Notification tick job failed unexpectedly")
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     scheduler: BackgroundScheduler | None = None
-    if settings.resolved_moodle_token and settings.sync_interval_minutes > 0:
+    if settings.sync_interval_minutes > 0:
         scheduler = BackgroundScheduler()
+        if settings.resolved_moodle_token:
+            scheduler.add_job(
+                _scheduled_sync_job,
+                trigger="interval",
+                minutes=settings.sync_interval_minutes,
+                id="moodle_periodic_sync",
+                replace_existing=True,
+            )
+            logger.info("Started Moodle periodic sync every %d minute(s)", settings.sync_interval_minutes)
         scheduler.add_job(
-            _scheduled_sync_job,
+            _notification_tick_job,
             trigger="interval",
-            minutes=settings.sync_interval_minutes,
-            id="moodle_periodic_sync",
+            minutes=15,
+            id="lectio_notification_tick",
             replace_existing=True,
         )
         scheduler.start()
-        logger.info("Started Moodle periodic sync every %d minute(s)", settings.sync_interval_minutes)
+        logger.info("Started proactive notification scheduler (every 15 min)")
     try:
         yield
     finally:

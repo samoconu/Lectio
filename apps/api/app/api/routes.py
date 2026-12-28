@@ -32,6 +32,12 @@ from app.domains.ai.study_generators import (
 )
 from app.domains.deadlines.ical import build_ical_feed
 from app.domains.ingestion.moodle_rest import MoodleRestConnector, infer_doc_type
+from app.domains.notifications.service import (
+    build_todays_focus,
+    get_or_default_notification_settings,
+    handle_post_sync_notifications,
+    send_test_notification,
+)
 from app.domains.study.fsrs_service import apply_fsrs_review
 from app.models import (
     Announcement,
@@ -42,6 +48,8 @@ from app.models import (
     Flashcard,
     Material,
     MaterialInsight,
+    NotificationLog,
+    NotificationSettings,
     PracticeSheet,
     StudentProfile,
     SyncRun,
@@ -65,13 +73,18 @@ from app.schemas import (
     EmailDraftOut,
     FlashcardOut,
     FlashcardReviewIn,
+    FocusItemOut,
     MaterialInsightOut,
     MaterialOut,
+    NotificationLogOut,
+    NotificationSettingsIn,
+    NotificationSettingsOut,
     PracticeProblemOut,
     PracticeSheetOut,
     StudentProfileIn,
     StudentProfileOut,
     SyncRunOut,
+    TodaysFocusOut,
 )
 
 public_router = APIRouter(prefix="/api/v1", tags=["public"])
@@ -302,6 +315,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
     flashcards_due_count = (
         db.scalar(select(func.count(Flashcard.id)).where(Flashcard.due_at <= now)) or 0
     )
+    focus = build_todays_focus(db, now)
     latest_sync = db.scalar(select(SyncRun).order_by(SyncRun.started_at.desc()).limit(1))
 
     return DashboardOut(
@@ -311,6 +325,20 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         recent_announcements=[_announcement_to_out(a) for a in announcements],
         recent_materials=[_material_to_out(m) for m in recent_materials],
         flashcards_due_count=flashcards_due_count,
+        todays_focus=TodaysFocusOut(
+            date_label=focus.date_label,
+            items=[
+                FocusItemOut(
+                    category=i.category,
+                    title=i.title,
+                    course_shortname=i.course_shortname,
+                    detail=i.detail,
+                    due_at=i.due_at,
+                    course_id=i.course_id,
+                )
+                for i in focus.items
+            ],
+        ),
         latest_sync=SyncRunOut.model_validate(latest_sync) if latest_sync else None,
     )
 
@@ -592,11 +620,15 @@ def trigger_material_analysis(
 
 def run_moodle_sync(db: Session, download_files: bool = False) -> SyncRun:
     settings = get_settings()
+    prior_succeeded = (
+        db.scalar(select(func.count(SyncRun.id)).where(SyncRun.status == "succeeded")) or 0
+    )
     run = SyncRun(connector="moodle_rest", status="running", started_at=utcnow())
     db.add(run)
     db.commit()
     db.refresh(run)
 
+    summary = None
     try:
         storage = LocalFileStorage(settings.file_storage_dir)
         connector = MoodleRestConnector(
@@ -620,6 +652,14 @@ def run_moodle_sync(db: Session, download_files: bool = False) -> SyncRun:
         run.finished_at = utcnow()
         db.commit()
         db.refresh(run)
+
+    if run.status == "succeeded" and summary is not None:
+        handle_post_sync_notifications(
+            db=db,
+            new_assignment_titles=summary.new_assignment_titles,
+            new_announcement_titles=summary.new_announcement_titles,
+            is_initial_sync=(prior_succeeded == 0),
+        )
     return run
 
 
@@ -991,3 +1031,57 @@ def upsert_student_profile(
     db.commit()
     db.refresh(profile)
     return StudentProfileOut.model_validate(profile, from_attributes=True)
+
+
+# --- Proactive Notification Settings & Logs ---
+
+
+@router.get("/notifications/settings", response_model=NotificationSettingsOut)
+def get_notification_settings(db: Session = Depends(get_db)) -> NotificationSettingsOut:
+    row = get_or_default_notification_settings(db)
+    return NotificationSettingsOut.model_validate(row, from_attributes=True)
+
+
+@router.put("/notifications/settings", response_model=NotificationSettingsOut)
+def update_notification_settings(
+    payload: NotificationSettingsIn,
+    db: Session = Depends(get_db),
+) -> NotificationSettingsOut:
+    row = db.scalar(select(NotificationSettings).limit(1))
+    if row is None:
+        row = NotificationSettings(updated_at=utcnow())
+        db.add(row)
+
+    row.discord_webhook_url = (payload.discord_webhook_url or "").strip() or None
+    if payload.app_public_url and payload.app_public_url.strip():
+        row.app_public_url = payload.app_public_url.strip().rstrip("/")
+    row.notify_new_assignments = payload.notify_new_assignments
+    row.notify_new_announcements = payload.notify_new_announcements
+    row.notify_deadline_24h = payload.notify_deadline_24h
+    row.notify_morning_brief = payload.notify_morning_brief
+    row.auto_scan_announcements = payload.auto_scan_announcements
+    row.morning_brief_hour = max(0, min(23, payload.morning_brief_hour))
+    row.quiet_start_hour = max(0, min(23, payload.quiet_start_hour))
+    row.quiet_end_hour = max(0, min(23, payload.quiet_end_hour))
+    row.timezone = (payload.timezone or "America/Toronto").strip()
+    row.updated_at = utcnow()
+    db.commit()
+    db.refresh(row)
+    return NotificationSettingsOut.model_validate(row, from_attributes=True)
+
+
+@router.post("/notifications/test")
+def trigger_test_notification(db: Session = Depends(get_db)) -> dict[str, str]:
+    try:
+        send_test_notification(db)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Discord webhook failed: {exc}") from exc
+    return {"status": "sent"}
+
+
+@router.get("/notifications/logs", response_model=list[NotificationLogOut])
+def list_notification_logs(db: Session = Depends(get_db)) -> list[NotificationLogOut]:
+    rows = list(db.scalars(select(NotificationLog).order_by(NotificationLog.sent_at.desc()).limit(15)))
+    return [NotificationLogOut.model_validate(r) for r in rows]
