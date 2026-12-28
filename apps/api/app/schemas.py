@@ -149,6 +149,20 @@ class CourseDetailOut(BaseModel):
     deadlines: list[DeadlineOut]
 
 
+class FocusItemOut(BaseModel):
+    category: str
+    title: str
+    course_shortname: str | None = None
+    detail: str
+    due_at: datetime | None = None
+    course_id: int | None = None
+
+
+class TodaysFocusOut(BaseModel):
+    date_label: str
+    items: list[FocusItemOut] = []
+
+
 class DashboardOut(BaseModel):
     courses: list[CourseOut]
     upcoming_deadlines: list[DeadlineOut]
@@ -156,6 +170,7 @@ class DashboardOut(BaseModel):
     recent_announcements: list[AnnouncementOut]
     recent_materials: list[MaterialOut] = []
     flashcards_due_count: int = 0
+    todays_focus: TodaysFocusOut | None = None
     latest_sync: SyncRunOut | None
 
 
@@ -247,3 +262,44 @@ class StudentProfileIn(BaseModel):
     program: str | None = None
     advisor_name: str | None = None
     advisor_email: str | None = None
+
+
+class NotificationSettingsOut(BaseModel):
+    discord_webhook_url: str | None = None
+    app_public_url: str = "https://lectio.myjumplog.com"
+    notify_new_assignments: bool = True
+    notify_new_announcements: bool = True
+    notify_deadline_24h: bool = True
+    notify_morning_brief: bool = False
+    auto_scan_announcements: bool = True
+    morning_brief_hour: int = 8
+    quiet_start_hour: int = 23
+    quiet_end_hour: int = 7
+    timezone: str = "America/Toronto"
+    updated_at: datetime | None = None
+
+
+class NotificationSettingsIn(BaseModel):
+    discord_webhook_url: str | None = None
+    app_public_url: str | None = None
+    notify_new_assignments: bool = True
+    notify_new_announcements: bool = True
+    notify_deadline_24h: bool = True
+    notify_morning_brief: bool = False
+    auto_scan_announcements: bool = True
+    morning_brief_hour: int = 8
+    quiet_start_hour: int = 23
+    quiet_end_hour: int = 7
+    timezone: str = "America/Toronto"
+
+
+class NotificationLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_key: str
+    channel: str
+    title: str
+    status: str
+    error_message: str | None = None
+    sent_at: datetime

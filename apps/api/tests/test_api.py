@@ -479,3 +479,62 @@ def test_announcement_date_scanner_idempotent_and_ical(client: TestClient, monke
     assert "Midterm Exam" not in client.get("/api/v1/calendar/feed.ics").text
     assert client.patch(f"/api/v1/deadlines/{pending[0]['id']}", json={"status": "confirmed"}).status_code == 200
     assert "Midterm Exam" in client.get("/api/v1/calendar/feed.ics").text
+
+
+def test_proactive_notifications_dedup_and_todays_focus(client: TestClient, monkeypatch):
+    from app.domains.notifications import service as notif_svc
+
+    sent_payloads: list[dict] = []
+
+    def fake_send_discord(**kwargs):
+        sent_payloads.append(kwargs)
+
+    monkeypatch.setattr(notif_svc, "send_discord_embed", fake_send_discord)
+
+    # Save Discord webhook settings (quiet hours disabled for deterministic test)
+    put_res = client.put(
+        "/api/v1/notifications/settings",
+        json={
+            "discord_webhook_url": "https://discord.com/api/webhooks/123/fake",
+            "notify_new_assignments": True,
+            "notify_new_announcements": True,
+            "notify_deadline_24h": True,
+            "notify_morning_brief": True,
+            "auto_scan_announcements": True,
+            "quiet_start_hour": 0,
+            "quiet_end_hour": 0,
+        },
+    )
+    assert put_res.status_code == 200
+
+    # Test ping works
+    assert client.post("/api/v1/notifications/test").status_code == 200
+    assert len(sent_payloads) == 1
+
+    # Add a deadline due in 10 hours -> shows in Today's Focus and triggers 1 deduplicated 24h alert
+    course_id = client.get("/api/v1/courses").json()[0]["id"]
+    due_10h = (datetime.now(timezone.utc) + timedelta(hours=10)).isoformat()
+    assert (
+        client.post(
+            "/api/v1/deadlines",
+            json={"course_id": course_id, "title": "Lab 4 Submission", "due_at": due_10h},
+        ).status_code
+        == 201
+    )
+
+    dash = client.get("/api/v1/dashboard").json()
+    assert dash["todays_focus"] is not None
+    assert any(i["title"] == "Lab 4 Submission" for i in dash["todays_focus"]["items"])
+
+    override_gen = client.app.dependency_overrides[get_db]
+    db = next(override_gen())
+    try:
+        assert notif_svc.check_and_send_deadline_reminders(db) == 1
+        # Running again must NOT duplicate the alert
+        assert notif_svc.check_and_send_deadline_reminders(db) == 0
+    finally:
+        db.close()
+
+    logs = client.get("/api/v1/notifications/logs").json()
+    assert len(logs) == 1
+    assert logs[0]["status"] == "sent"

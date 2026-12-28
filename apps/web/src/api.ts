@@ -82,6 +82,20 @@ export interface SyncRun {
   finished_at: string | null;
 }
 
+export interface FocusItem {
+  category: "urgent_deadline" | "upcoming_deadline" | "pending_confirmation" | "new_assignment" | string;
+  title: string;
+  course_shortname: string | null;
+  detail: string;
+  due_at: string | null;
+  course_id: number | null;
+}
+
+export interface TodaysFocus {
+  date_label: string;
+  items: FocusItem[];
+}
+
 export interface DashboardData {
   courses: Course[];
   upcoming_deadlines: Deadline[];
@@ -89,6 +103,7 @@ export interface DashboardData {
   recent_announcements: Announcement[];
   recent_materials: Material[];
   flashcards_due_count: number;
+  todays_focus: TodaysFocus | null;
   latest_sync: SyncRun | null;
 }
 
@@ -161,6 +176,31 @@ export interface StudentProfile {
   advisor_name: string | null;
   advisor_email: string | null;
   updated_at: string | null;
+}
+
+export interface NotificationSettings {
+  discord_webhook_url: string | null;
+  app_public_url: string;
+  notify_new_assignments: boolean;
+  notify_new_announcements: boolean;
+  notify_deadline_24h: boolean;
+  notify_morning_brief: boolean;
+  auto_scan_announcements: boolean;
+  morning_brief_hour: number;
+  quiet_start_hour: number;
+  quiet_end_hour: number;
+  timezone: string;
+  updated_at: string | null;
+}
+
+export interface NotificationLog {
+  id: number;
+  event_key: string;
+  channel: string;
+  title: string;
+  status: string;
+  error_message: string | null;
+  sent_at: string;
 }
 
 export interface MaterialInsight {
@@ -320,6 +360,16 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+  getNotificationSettings: () => request<NotificationSettings>("/api/v1/notifications/settings"),
+  saveNotificationSettings: (payload: Omit<NotificationSettings, "updated_at">) =>
+    request<NotificationSettings>("/api/v1/notifications/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  sendTestNotification: () =>
+    request<{ status: string }>("/api/v1/notifications/test", { method: "POST" }),
+  listNotificationLogs: () => request<NotificationLog[]>("/api/v1/notifications/logs"),
   getAuthStatus: () => request<{ auth_enabled: boolean; authenticated: boolean }>("/api/v1/auth/me"),
   login: (password: string) =>
     request<{ authenticated: boolean; auth_enabled: boolean }>("/api/v1/auth/login", {

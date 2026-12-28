@@ -15,6 +15,7 @@ import { NavSection, Sidebar } from "./components/Sidebar";
 import { StudyHubView } from "./components/StudyHubView";
 import { StudyStatusPanel } from "./components/StudyStatusPanel";
 import { TelemetryStrip } from "./components/TelemetryStrip";
+import { TodaysFocusPanel } from "./components/TodaysFocusPanel";
 import { TopBar } from "./components/TopBar";
 import {
   formatShortCode,
@@ -379,6 +380,12 @@ export default function App() {
                     <MissionTimeline
                       deadlines={dashboard?.upcoming_deadlines ?? []}
                       onSelectDeadlineDay={() => setActiveSection("deadlines")}
+                    />
+
+                    <TodaysFocusPanel
+                      focus={dashboard?.todays_focus ?? null}
+                      onSelectCourse={setSelectedCourseId}
+                      onOpenDeadlines={() => handleSelectSection("deadlines")}
                     />
 
                     <SemesterCourses

@@ -130,8 +130,10 @@ class MoodleRestConnector:
                 if not course.is_active:
                     continue
 
-                summary.materials_synced += self._sync_course_materials(client, db, course, moodle_id)
-                summary.announcements_synced += self._sync_course_announcements(client, db, course, moodle_id)
+                summary.materials_synced += self._sync_course_materials(client, db, course, moodle_id, summary)
+                summary.announcements_synced += self._sync_course_announcements(
+                    client, db, course, moodle_id, summary
+                )
 
             # Sync assignments across all courses
             if course_by_moodle_id:
@@ -148,7 +150,7 @@ class MoodleRestConnector:
                         due_at = datetime.fromtimestamp(due_ts, tz=timezone.utc)
                         uid = f"moodle-assign-{a['id']}"
                         title = a.get("name") or "Untitled Assignment"
-                        self._upsert_deadline(
+                        was_new = self._upsert_deadline(
                             db=db,
                             course=course,
                             external_uid=uid,
@@ -160,6 +162,8 @@ class MoodleRestConnector:
                             if a.get("cmid")
                             else None,
                         )
+                        if was_new:
+                            summary.new_assignment_titles.append(f"[{course.shortname}] {title}")
                         summary.deadlines_synced += 1
 
             # Sync upcoming action events (quizzes, lab reports, etc.)
@@ -193,7 +197,7 @@ class MoodleRestConnector:
         return summary
 
     def _sync_course_materials(
-        self, client: httpx.Client, db: Session, course: Course, moodle_id: int
+        self, client: httpx.Client, db: Session, course: Course, moodle_id: int, summary: SyncSummary
     ) -> int:
         count = 0
         sections = self._call(client, "core_course_get_contents", {"courseid": moodle_id})
@@ -221,6 +225,7 @@ class MoodleRestConnector:
                     )
                     needs_download = False
                     if mat is None:
+                        inferred = infer_doc_type(filename, section_name)
                         mat = Material(
                             course_id=course.id,
                             moodle_module_id=mod_id,
@@ -230,11 +235,13 @@ class MoodleRestConnector:
                             mime_type=item.get("mimetype"),
                             file_size=file_size,
                             source_url=item["fileurl"],
-                            doc_type=infer_doc_type(filename, section_name),
+                            doc_type=inferred,
                             remote_modified_at=remote_mod_at,
                         )
                         db.add(mat)
                         needs_download = True
+                        if inferred == "assignment":
+                            summary.new_assignment_titles.append(f"[{course.shortname}] {filename}")
                     else:
                         if remote_mod_at and mat.remote_modified_at != remote_mod_at:
                             needs_download = True
@@ -261,7 +268,7 @@ class MoodleRestConnector:
         return count
 
     def _sync_course_announcements(
-        self, client: httpx.Client, db: Session, course: Course, moodle_id: int
+        self, client: httpx.Client, db: Session, course: Course, moodle_id: int, summary: SyncSummary
     ) -> int:
         count = 0
         forums = self._call(client, "mod_forum_get_forums_by_courses", {"courseids[0]": moodle_id})
@@ -283,18 +290,20 @@ class MoodleRestConnector:
                     if posted_ts > 0
                     else datetime.now(timezone.utc)
                 )
+                title = d.get("name") or d.get("subject") or "Announcement"
                 if existing is None:
                     db.add(
                         Announcement(
                             course_id=course.id,
                             moodle_discussion_id=disc_id,
-                            title=d.get("name") or d.get("subject") or "Announcement",
+                            title=title,
                             body_text=strip_html(d.get("message")),
                             author=d.get("userfullname"),
                             source_url=f"{self.base_url}/mod/forum/discuss.php?d={disc_id}",
                             posted_at=posted_at,
                         )
                     )
+                    summary.new_announcement_titles.append(f"[{course.shortname}] {title}")
                 else:
                     existing.title = d.get("name") or existing.title
                     existing.body_text = strip_html(d.get("message")) or existing.body_text
@@ -311,7 +320,7 @@ class MoodleRestConnector:
         due_at: datetime,
         source_type: str,
         source_url: str | None,
-    ) -> None:
+    ) -> bool:
         existing = db.scalar(select(Deadline).where(Deadline.external_uid == external_uid))
         auto_muted = matches_muted_patterns(title, course.muted_patterns) if course else False
         if existing is None:
@@ -328,10 +337,11 @@ class MoodleRestConnector:
                     is_muted=auto_muted,
                 )
             )
-        else:
-            existing.title = title
-            existing.description = description or existing.description
-            existing.due_at = due_at
-            existing.source_url = source_url or existing.source_url
-            if auto_muted:
-                existing.is_muted = True
+            return True
+        existing.title = title
+        existing.description = description or existing.description
+        existing.due_at = due_at
+        existing.source_url = source_url or existing.source_url
+        if auto_muted:
+            existing.is_muted = True
+        return False
