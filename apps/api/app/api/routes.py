@@ -22,6 +22,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.storage import LocalFileStorage
 from app.domains.ai.analyzer import analyze_material
+from app.domains.ai.announcement_scanner import scan_announcements_for_deadlines
 from app.domains.ai.assistant import ask_lectio
 from app.domains.ai.study_generators import (
     generate_assignment_prompt_for_material,
@@ -48,6 +49,7 @@ from app.models import (
 )
 from app.schemas import (
     AnnouncementOut,
+    AnnouncementScanOut,
     AssignmentPromptOut,
     AssistantAskIn,
     AssistantMessageOut,
@@ -135,6 +137,7 @@ def _announcement_to_out(a: Announcement) -> AnnouncementOut:
         author=a.author,
         source_url=a.source_url,
         posted_at=a.posted_at,
+        is_scanned=a.scanned_at is not None,
     )
 
 
@@ -817,6 +820,23 @@ def get_calendar_subscription() -> CalendarSubscriptionOut:
         feed_path="/api/v1/calendar/feed.ics",
         token=tok,
         has_token=bool(tok),
+    )
+
+
+@router.post("/announcements/scan", response_model=AnnouncementScanOut)
+def scan_announcements(
+    course_id: int | None = Query(default=None),
+    force: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> AnnouncementScanOut:
+    try:
+        res = scan_announcements_for_deadlines(db, course_id=course_id, force=force)
+    except Exception as exc:
+        raise _handle_ai_error(exc) from exc
+    return AnnouncementScanOut(
+        scanned_count=res.scanned_count,
+        deadlines_found=res.deadlines_found,
+        model_name=res.model_name,
     )
 
 

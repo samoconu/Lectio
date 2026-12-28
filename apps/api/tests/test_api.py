@@ -407,3 +407,75 @@ def test_optional_single_user_auth_and_ical_token(client: TestClient, monkeypatc
         monkeypatch.delenv("LECTIO_ACCESS_PASSWORD", raising=False)
         monkeypatch.delenv("ICAL_FEED_TOKEN", raising=False)
         get_settings.cache_clear()
+
+
+def test_announcement_date_scanner_idempotent_and_ical(client: TestClient, monkeypatch):
+    from app.core.config import get_settings
+    from app.domains.ai import announcement_scanner as scanner
+    from app.models import Announcement
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    get_settings.cache_clear()
+
+    # Seed an unscanned announcement via the test DB override
+    course_id = client.get("/api/v1/courses").json()[0]["id"]
+    override_gen = client.app.dependency_overrides[get_db]
+    db = next(override_gen())
+    try:
+        ann = Announcement(
+            course_id=course_id,
+            moodle_discussion_id=99901,
+            title="Midterm Official Date",
+            body_text="The midterm exam is scheduled for October 15, 2026 at 3:00 PM in H-937.",
+            author="Prof. Smith",
+            posted_at=datetime.now(timezone.utc),
+        )
+        db.add(ann)
+        db.commit()
+        ann_id = ann.id
+    finally:
+        db.close()
+
+    calls = {"count": 0}
+
+    def fake_structured(contents, schema, **kwargs):
+        calls["count"] += 1
+        return (
+            scanner.AnnouncementDeadlineBatch(
+                deadlines=[
+                    scanner.AnnouncementDeadlineItem(
+                        announcement_id=ann_id,
+                        title="Midterm Exam",
+                        due_at_iso="2026-10-15T15:00:00-04:00",
+                        description="Room H-937",
+                        confidence=0.98,
+                    )
+                ]
+            ),
+            "gemini-3.5-flash-lite",
+        )
+
+    monkeypatch.setattr(scanner, "_call_gemini_structured", fake_structured)
+
+    # First scan processes the announcement and queues a pending_confirmation deadline
+    res1 = client.post("/api/v1/announcements/scan")
+    assert res1.status_code == 200
+    assert res1.json()["scanned_count"] == 1
+    assert res1.json()["deadlines_found"] == 1
+    assert calls["count"] == 1
+
+    # Second scan is idempotent (0 unscanned announcements, 0 Gemini calls)
+    res2 = client.post("/api/v1/announcements/scan")
+    assert res2.status_code == 200
+    assert res2.json()["scanned_count"] == 0
+    assert calls["count"] == 1
+
+    # Pending deadline appears in Confirmation Inbox and enters .ics once confirmed
+    dash = client.get("/api/v1/dashboard").json()
+    pending = [d for d in dash["pending_deadlines"] if d["source_type"] == "announcement_ai"]
+    assert len(pending) == 1
+    assert "Midterm Official Date" in (pending[0]["source_citation"] or "")
+
+    assert "Midterm Exam" not in client.get("/api/v1/calendar/feed.ics").text
+    assert client.patch(f"/api/v1/deadlines/{pending[0]['id']}", json={"status": "confirmed"}).status_code == 200
+    assert "Midterm Exam" in client.get("/api/v1/calendar/feed.ics").text

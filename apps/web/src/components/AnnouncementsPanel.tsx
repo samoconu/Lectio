@@ -1,14 +1,46 @@
-import type { Announcement } from "../api";
+import { useState } from "react";
+import type { Announcement, AnnouncementScanResponse } from "../api";
 import { formatRelativeTime, formatShortCode, getCourseColor } from "../utils/academic";
 import { IconArrowUpRight } from "./Icons";
 
 interface AnnouncementsPanelProps {
   announcements: Announcement[];
   limit?: number;
+  onScanDates?: () => Promise<AnnouncementScanResponse>;
 }
 
-export function AnnouncementsPanel({ announcements, limit = 8 }: AnnouncementsPanelProps) {
+export function AnnouncementsPanel({
+  announcements,
+  limit = 8,
+  onScanDates,
+}: AnnouncementsPanelProps) {
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
+
   const shown = announcements.slice(0, limit);
+  const unscannedCount = announcements.filter((a) => !a.is_scanned).length;
+
+  async function handleScan() {
+    if (!onScanDates || scanning) return;
+    setScanning(true);
+    setScanNote(null);
+    try {
+      const res = await onScanDates();
+      if (res.scanned_count === 0) {
+        setScanNote("All recent announcements are already scanned.");
+      } else if (res.deadlines_found === 0) {
+        setScanNote(`Scanned ${res.scanned_count} announcement(s) · no explicit dates found.`);
+      } else {
+        setScanNote(
+          `Scanned ${res.scanned_count} announcement(s) · ${res.deadlines_found} date(s) sent to Confirmation Inbox.`
+        );
+      }
+    } catch (err) {
+      setScanNote(err instanceof Error ? err.message : "Announcement scan failed");
+    } finally {
+      setScanning(false);
+    }
+  }
 
   return (
     <section className="panel">
@@ -17,7 +49,23 @@ export function AnnouncementsPanel({ announcements, limit = 8 }: AnnouncementsPa
           <span>Recent Announcements</span>
           <span className="panel-count tabular">{announcements.length}</span>
         </h3>
+        {onScanDates && announcements.length > 0 && (
+          <button
+            className="btn btn-sm"
+            disabled={scanning || unscannedCount === 0}
+            onClick={() => void handleScan()}
+            title="Scan unscanned announcements for midterm/assignment dates and send them to your Confirmation Inbox"
+          >
+            {scanning
+              ? "Scanning…"
+              : unscannedCount > 0
+                ? `Scan for Dates (${unscannedCount})`
+                : "Dates Scanned"}
+          </button>
+        )}
       </div>
+
+      {scanNote && <div className="batch-status-line tabular">{scanNote}</div>}
 
       {shown.length === 0 ? (
         <div className="empty-state">No announcements synced yet.</div>
