@@ -38,10 +38,13 @@ from app.domains.notifications.service import (
     handle_post_sync_notifications,
     send_test_notification,
 )
+from app.domains.schedule.ical import build_classes_ical_feed
+from app.domains.schedule.importer import import_schedule_from_image
 from app.domains.study.fsrs_service import apply_fsrs_review
 from app.models import (
     Announcement,
     AssistantMessage,
+    ClassSession,
     Course,
     CourseFormulaSheet,
     Deadline,
@@ -62,6 +65,9 @@ from app.schemas import (
     AssistantAskIn,
     AssistantMessageOut,
     CalendarSubscriptionOut,
+    ClassSessionCreate,
+    ClassSessionOut,
+    ClassSessionPatch,
     CourseDetailOut,
     CourseFormulaSheetOut,
     CourseOut,
@@ -266,6 +272,24 @@ def get_calendar_feed(
         )
     )
     payload = build_ical_feed(deadlines)
+    return Response(content=payload, media_type="text/calendar; charset=utf-8")
+
+
+@public_router.get("/calendar/classes.ics")
+def get_classes_calendar_feed(
+    token: str | None = Query(default=None),
+    term: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    settings = get_settings()
+    if settings.ical_feed_token.strip():
+        if not token or token != settings.ical_feed_token.strip():
+            raise HTTPException(status_code=401, detail="Valid calendar feed token required")
+    stmt = select(ClassSession).order_by(ClassSession.day_of_week.asc(), ClassSession.start_time.asc())
+    if term:
+        stmt = stmt.where(ClassSession.term == term)
+    sessions = list(db.scalars(stmt))
+    payload = build_classes_ical_feed(sessions)
     return Response(content=payload, media_type="text/calendar; charset=utf-8")
 
 
@@ -1085,3 +1109,130 @@ def trigger_test_notification(db: Session = Depends(get_db)) -> dict[str, str]:
 def list_notification_logs(db: Session = Depends(get_db)) -> list[NotificationLogOut]:
     rows = list(db.scalars(select(NotificationLog).order_by(NotificationLog.sent_at.desc()).limit(15)))
     return [NotificationLogOut.model_validate(r) for r in rows]
+
+
+# --- Weekly Class Schedule & Screenshot Import ---
+
+
+def _session_to_out(s: ClassSession) -> ClassSessionOut:
+    try:
+        ex = json.loads(s.excluded_dates_json or "[]")
+        if not isinstance(ex, list):
+            ex = []
+    except Exception:
+        ex = []
+    return ClassSessionOut(
+        id=s.id,
+        course_code=s.course_code,
+        course_title=s.course_title,
+        section=s.section,
+        component=s.component,
+        day_of_week=s.day_of_week,
+        start_time=s.start_time,
+        end_time=s.end_time,
+        location=s.location,
+        term=s.term,
+        start_date=s.start_date,
+        end_date=s.end_date,
+        excluded_dates=[str(x) for x in ex],
+        timezone=s.timezone,
+    )
+
+
+@router.get("/schedule/sessions", response_model=list[ClassSessionOut])
+def list_schedule_sessions(
+    term: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list[ClassSessionOut]:
+    stmt = select(ClassSession).order_by(
+        ClassSession.day_of_week.asc(), ClassSession.start_time.asc(), ClassSession.course_code.asc()
+    )
+    if term:
+        stmt = stmt.where(ClassSession.term == term)
+    return [_session_to_out(s) for s in db.scalars(stmt)]
+
+
+@router.post("/schedule/sessions", response_model=ClassSessionOut, status_code=201)
+def create_schedule_session(
+    payload: ClassSessionCreate,
+    db: Session = Depends(get_db),
+) -> ClassSessionOut:
+    row = ClassSession(
+        course_code=payload.course_code.strip().upper(),
+        course_title=payload.course_title,
+        section=payload.section,
+        component=payload.component,
+        day_of_week=payload.day_of_week,
+        start_time=payload.start_time,
+        end_time=payload.end_time,
+        location=payload.location,
+        term=payload.term,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        excluded_dates_json=json.dumps(payload.excluded_dates) if payload.excluded_dates else None,
+        timezone=payload.timezone,
+        created_at=utcnow(),
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _session_to_out(row)
+
+
+@router.patch("/schedule/sessions/{session_id}", response_model=ClassSessionOut)
+def update_schedule_session(
+    session_id: int,
+    payload: ClassSessionPatch,
+    db: Session = Depends(get_db),
+) -> ClassSessionOut:
+    row = db.get(ClassSession, session_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Class session not found")
+    if payload.location is not None:
+        row.location = payload.location.strip() or None
+    if payload.section is not None:
+        row.section = payload.section.strip() or None
+    if payload.component is not None:
+        row.component = payload.component
+    if payload.day_of_week is not None:
+        row.day_of_week = payload.day_of_week
+    if payload.start_time is not None:
+        row.start_time = payload.start_time
+    if payload.end_time is not None:
+        row.end_time = payload.end_time
+    db.commit()
+    db.refresh(row)
+    return _session_to_out(row)
+
+
+@router.delete("/schedule/sessions/{session_id}", status_code=204)
+def delete_schedule_session(session_id: int, db: Session = Depends(get_db)) -> Response:
+    row = db.get(ClassSession, session_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Class session not found")
+    db.delete(row)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/schedule/import-image", response_model=list[ClassSessionOut], status_code=201)
+async def import_schedule_image(
+    file: UploadFile = File(...),
+    term: str = Query(default="Winter 2027"),
+    start_date: str = Query(default="2027-01-11"),
+    end_date: str = Query(default="2027-04-12"),
+    db: Session = Depends(get_db),
+) -> list[ClassSessionOut]:
+    content = await file.read()
+    try:
+        rows = import_schedule_from_image(
+            db=db,
+            image_bytes=content,
+            mime_type=file.content_type or "image/png",
+            default_term=term,
+            default_start_date=start_date,
+            default_end_date=end_date,
+        )
+    except Exception as exc:
+        raise _handle_ai_error(exc) from exc
+    return [_session_to_out(r) for r in rows]

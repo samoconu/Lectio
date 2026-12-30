@@ -270,3 +270,23 @@ class NotificationLog(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="sent")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ClassSession(Base):
+    __tablename__ = "class_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    course_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    course_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    section: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    component: Mapped[str] = mapped_column(String(32), nullable=False, default="Lecture")
+    day_of_week: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0=Mon .. 6=Sun, None=Async Online
+    start_time: Mapped[str | None] = mapped_column(String(8), nullable=True)  # HH:MM (24h)
+    end_time: Mapped[str | None] = mapped_column(String(8), nullable=True)  # HH:MM (24h)
+    location: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    term: Mapped[str] = mapped_column(String(64), nullable=False, default="Winter 2027", index=True)
+    start_date: Mapped[str] = mapped_column(String(16), nullable=False)  # YYYY-MM-DD
+    end_date: Mapped[str] = mapped_column(String(16), nullable=False)  # YYYY-MM-DD
+    excluded_dates_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="America/Toronto")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

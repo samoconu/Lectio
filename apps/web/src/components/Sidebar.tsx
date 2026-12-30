@@ -14,6 +14,7 @@ import {
 
 export type NavSection =
   | "overview"
+  | "schedule"
   | "assistant"
   | "study"
   | "deadlines"
@@ -95,6 +96,16 @@ export function Sidebar({
           >
             <IconGrid size={15} />
             <span className="nav-label">Overview</span>
+          </button>
+          <button
+            className={`nav-item ${selectedCourseId === null && activeSection === "schedule" ? "active" : ""}`}
+            onClick={() => {
+              onSelectSection("schedule");
+              onCloseMobile();
+            }}
+          >
+            <IconCalendar size={15} />
+            <span className="nav-label">Schedule</span>
           </button>
           <button
             className={`nav-item ${selectedCourseId === null && activeSection === "assistant" ? "active" : ""}`}
