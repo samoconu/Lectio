@@ -10,6 +10,7 @@ import { LoginGate } from "./components/LoginGate";
 import { MissionTimeline } from "./components/MissionTimeline";
 import { ProfileView } from "./components/ProfileView";
 import { RecentMaterialsPanel } from "./components/RecentMaterialsPanel";
+import { ScheduleView } from "./components/ScheduleView";
 import { SemesterCourses } from "./components/SemesterCourses";
 import { NavSection, Sidebar } from "./components/Sidebar";
 import { StudyHubView } from "./components/StudyHubView";
@@ -35,6 +36,7 @@ function formatTodayKicker(): string {
 
 const SECTION_LABELS: Record<NavSection, string> = {
   overview: "Academic Overview",
+  schedule: "Weekly Schedule",
   assistant: "Ask Lectio",
   study: "Study & Practice",
   deadlines: "Deadlines",
@@ -420,6 +422,10 @@ export default function App() {
                       </div>
                     </div>
                   </>
+                )}
+
+                {activeSection === "schedule" && (
+                  <ScheduleView onOpenCalendarSync={() => setCalendarModalOpen(true)} />
                 )}
 
                 {activeSection === "assistant" && (

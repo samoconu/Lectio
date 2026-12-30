@@ -538,3 +538,39 @@ def test_proactive_notifications_dedup_and_todays_focus(client: TestClient, monk
     logs = client.get("/api/v1/notifications/logs").json()
     assert len(logs) == 1
     assert logs[0]["status"] == "sent"
+
+
+def test_weekly_class_schedule_and_recurring_ical(client: TestClient):
+    created = client.post(
+        "/api/v1/schedule/sessions",
+        json={
+            "course_code": "COMP 353",
+            "section": "Y",
+            "component": "Lecture",
+            "day_of_week": 0,
+            "start_time": "10:15",
+            "end_time": "11:30",
+            "location": "H-937",
+            "term": "Winter 2027",
+            "start_date": "2027-01-11",
+            "end_date": "2027-04-12",
+            "excluded_dates": ["2027-03-01", "2027-03-29"],
+        },
+    )
+    assert created.status_code == 201
+    sid = created.json()["id"]
+
+    # Update room location
+    patched = client.patch(f"/api/v1/schedule/sessions/{sid}", json={"location": "EV-1.605"})
+    assert patched.status_code == 200
+    assert patched.json()["location"] == "EV-1.605"
+
+    # Recurring classes.ics export includes RRULE and holiday EXDATEs
+    ics = client.get("/api/v1/calendar/classes.ics")
+    assert ics.status_code == 200
+    assert "COMP 353 Lecture (Y)" in ics.text
+    assert "RRULE:FREQ=WEEKLY" in ics.text
+    assert "EXDATE" in ics.text
+    assert "EV-1.605" in ics.text
+
+    assert client.delete(f"/api/v1/schedule/sessions/{sid}").status_code == 204

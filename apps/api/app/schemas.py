@@ -138,6 +138,7 @@ class AssignmentPromptOut(BaseModel):
 
 class CalendarSubscriptionOut(BaseModel):
     feed_path: str
+    classes_feed_path: str = "/api/v1/calendar/classes.ics"
     token: str | None = None
     has_token: bool = False
 
@@ -303,3 +304,45 @@ class NotificationLogOut(BaseModel):
     status: str
     error_message: str | None = None
     sent_at: datetime
+
+
+class ClassSessionOut(BaseModel):
+    id: int
+    course_code: str
+    course_title: str | None = None
+    section: str | None = None
+    component: str
+    day_of_week: int | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    location: str | None = None
+    term: str
+    start_date: str
+    end_date: str
+    excluded_dates: list[str] = []
+    timezone: str = "America/Toronto"
+
+
+class ClassSessionCreate(BaseModel):
+    course_code: str
+    course_title: str | None = None
+    section: str | None = None
+    component: str = "Lecture"
+    day_of_week: int | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    location: str | None = None
+    term: str = "Winter 2027"
+    start_date: str = "2027-01-11"
+    end_date: str = "2027-04-12"
+    excluded_dates: list[str] = []
+    timezone: str = "America/Toronto"
+
+
+class ClassSessionPatch(BaseModel):
+    location: str | None = None
+    section: str | None = None
+    component: str | None = None
+    day_of_week: int | None = None
+    start_time: str | None = None
+    end_time: str | None = None

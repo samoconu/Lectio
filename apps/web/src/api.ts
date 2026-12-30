@@ -225,8 +225,26 @@ export interface AssignmentPromptResponse {
 
 export interface CalendarSubscription {
   feed_path: string;
+  classes_feed_path: string;
   token: string | null;
   has_token: boolean;
+}
+
+export interface ClassSession {
+  id: number;
+  course_code: string;
+  course_title: string | null;
+  section: string | null;
+  component: string;
+  day_of_week: number | null;
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  term: string;
+  start_date: string;
+  end_date: string;
+  excluded_dates: string[];
+  timezone: string;
 }
 
 export interface CourseDetail {
@@ -370,6 +388,37 @@ export const api = {
   sendTestNotification: () =>
     request<{ status: string }>("/api/v1/notifications/test", { method: "POST" }),
   listNotificationLogs: () => request<NotificationLog[]>("/api/v1/notifications/logs"),
+  listScheduleSessions: (term?: string) => {
+    const suffix = term ? `?term=${encodeURIComponent(term)}` : "";
+    return request<ClassSession[]>(`/api/v1/schedule/sessions${suffix}`);
+  },
+  createScheduleSession: (payload: Omit<ClassSession, "id">) =>
+    request<ClassSession>("/api/v1/schedule/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  updateScheduleSession: (id: number, payload: { location?: string; section?: string }) =>
+    request<ClassSession>(`/api/v1/schedule/sessions/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteScheduleSession: async (id: number) => {
+    const res = await fetch(`${API_BASE}/api/v1/schedule/sessions/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  },
+  importScheduleImage: async (file: File, term = "Winter 2027"): Promise<ClassSession[]> => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<ClassSession[]>(
+      `/api/v1/schedule/import-image?term=${encodeURIComponent(term)}`,
+      { method: "POST", body: form }
+    );
+  },
   getAuthStatus: () => request<{ auth_enabled: boolean; authenticated: boolean }>("/api/v1/auth/me"),
   login: (password: string) =>
     request<{ authenticated: boolean; auth_enabled: boolean }>("/api/v1/auth/login", {

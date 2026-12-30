@@ -1722,6 +1722,49 @@ textarea {
   gap: 14px;
 }
 
+/* Weekly Schedule Timetable */
+.schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.schedule-col-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.schedule-block {
+  padding: 10px 11px;
+  background: var(--bg-canvas);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+}
+
+.schedule-block-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.schedule-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  margin-top: 4px;
+}
+
+@media (max-width: 1080px) {
+  .schedule-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Mobile bottom tab bar (hidden on desktop) */
 .mobile-tabbar {
   display: none;
